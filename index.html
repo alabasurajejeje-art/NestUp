@@ -333,21 +333,24 @@ const DEFAULTS = {
     {q:"¿La comida de hoy de Olivia ha sido variada y equilibrada?",
      d:"Debe haber varios grupos de alimentos (hidratos, proteína y verdura) en cantidades razonables y proporcionadas (tercios).",
      a:["Sí","Casi sí, con alguna excepción","No era suficientemente sana o ha habido algún otro problema"]},
-    {q:"¿Se ha recogido la cocina después de comer?",
-     a:["Casi inmediatamente","Sí, pero horas después","No, hasta tener que volver a cocinar/usar la cocina. O ni eso, qué horror"]},
+    {q:"¿Se ha recogido la cocina después de desayuno, comida y cena?",
+     a:["Sí, inmediatamente","En una de las comidas se recogió tarde","En varias comidas se recogió tarde"]},
     {q:"¿Ha faltado algo de comida para alguien?",
      a:["No","Sí, pero no era un alimento básico","Sí, faltó leche, yogur, fruta, huevos, verdura o pan/cereales"]},
     {q:"Compra: ¿he tenido que ir a comprar hoy sin que fuera lunes?",
      a:["No, hoy no ha hecho falta","Sí, pero solo una cosita superrápida","Sí, porque faltaban cosas esenciales"]},
     {q:"¿Ha habido algo de desorden hoy?",
-     d:"Todo debe estar en su sitio. El suelo debe estar despejado. Se ha recogido la posible basura, ropa, zapatillas, mochilas, bolsas y se ha dejado ordenado. Si ha quedado algo es porque hay que ocuparse de ello mañana.",
-     a:["He revisado y está todo ok","O bien no he revisado o hay cosas no ok","El kaos reina en esta casa"]},
+     d:"Todo debe estar en su sitio. El suelo debe estar despejado. Se ha recogido la posible basura, ropa, zapatillas, mochilas, bolsas y se ha dejado ordenado. Se han recogido los juguetes (también después de acostar a Olivia) y la mesa está despejada. Si ha quedado algo es porque hay que ocuparse de ello mañana.",
+     a:["Sí, he ido recogiendo según desordenaba","He recogido algo. Sin fijarme demasiado","No sé, no he mirado"]},
     {q:"¿Ha habido recordatorios, correcciones necesarias, avisos o enfados por parte de tu pareja con respecto a tus responsabilidades?",
      a:["What? Eso nunca pasa, lo hago todo perfect","Ha habido 2 o menos indicaciones","Ha habido bronca. Sorry"]},
     {q:"¿Ha hecho Laura parte de tus tareas?",
      a:["No. O estaba justificado","Sí, alguna cosilla","Sí, y ha invertido más de 20 mins"]},
     {q:"¿La cena de Olivia estaba lista a las 19h?",
      a:["Sí","Estaba lista antes de las 19.30","Estaba lista más tarde"]},
+    {q:"¿He olvidado algo importante hoy?",
+     d:"¿He ignorado alguna de mis responsabilidades que no esté recogida en el test?",
+     a:["No, todo en orden","Sí, alguna cosilla","Sí, algo importante"]},
     {q:"¿Hiciste el test de NestUp ayer?",
      a:["Sí","Lo hice con retraso","No"]},
   ],
@@ -375,7 +378,7 @@ const DEFAULTS = {
   ]
 };
 const PEOPLE = ["Laura","Pedro"];
-const POINTS = [1,0.5,0];
+const POINTS = [1,0,-1];   /* verde +1 · naranja 0 · rojo -1 (la nota final nunca baja de 0) */
 const COLORS = ["green","orange","red"];
 const START = {y:2026,m:10}, MONTHS = 13; // nov 2026 → nov 2027
 
@@ -462,13 +465,25 @@ try{
       if(!P.some(x=>x.q===nqO.q)) P.splice(i+1,0,clone(nqO));
       QUESTIONS.Pedro=P; saveQ();
     }
+    if(!s3.m7){ /* una sola vez: textos nuevos de Pedro (cocina, desorden) y pregunta nueva antes de la del test */
+      const D=DEFAULTS.Pedro, P=QUESTIONS.Pedro;
+      const nk=D.find(x=>x.q.indexOf("recogido la cocina")>=0), nd=D.find(x=>x.q==="¿Ha habido algo de desorden hoy?"), nf=D.find(x=>x.q.indexOf("olvidado algo importante")>=0);
+      let i=P.findIndex(x=>x.q.indexOf("recogido la cocina")>=0); if(i>=0) P[i]=clone(nk);
+      i=P.findIndex(x=>x.q==="¿Ha habido algo de desorden hoy?"); if(i>=0) P[i]=clone(nd);
+      if(!P.some(x=>x.q===nf.q)){ const t=P.findIndex(x=>x.q.indexOf("Hiciste el test de NestUp ayer")>=0); P.splice(t>=0?t:P.length,0,clone(nf)); }
+      saveQ();
+    }
+    if(!s3.m8){ /* una sola vez: nuevo texto de la pregunta de desorden de Pedro */
+      const nd=DEFAULTS.Pedro.find(x=>x.q==="¿Ha habido algo de desorden hoy?"), P=QUESTIONS.Pedro;
+      const i=P.findIndex(x=>x.q==="¿Ha habido algo de desorden hoy?"); if(i>=0){ P[i]=clone(nd); saveQ(); }
+    }
   } else {
     /* Primera vez con esta versión: se estrenan las preguntas nuevas, pero se respeta el día semanal ya elegido */
     const s2=JSON.parse(localStorage.getItem(QKEY2));
     if(s2&&s2.wday) PEOPLE.forEach(p=>{ if(Number.isInteger(s2.wday[p])) WDAY[p]=s2.wday[p]; });
   }
 }catch(e){}
-function saveQ(){ try{localStorage.setItem(QKEY,JSON.stringify({daily:QUESTIONS,weekly:WEEKLY,wday:WDAY,m1:1,m2:1,m3:1,m4:1,m5:1,m6:1}));}catch(e){} }
+function saveQ(){ try{localStorage.setItem(QKEY,JSON.stringify({daily:QUESTIONS,weekly:WEEKLY,wday:WDAY,m1:1,m2:1,m3:1,m4:1,m5:1,m6:1,m7:1,m8:1}));}catch(e){} }
 
 /* ============ DATOS ============ */
 const KEY="homechecks_v1";
@@ -696,7 +711,7 @@ let finalScore=0, pendingTime=0;
 function endTest(){
   const n=CUR.length-1;               /* la última pregunta (tiempo) no puntúa */
   const pts=answers.slice(0,n).reduce((s,a)=>s+POINTS[a],0);
-  finalScore=pts/n*10;
+  finalScore=Math.max(0,pts/n*10);
   pendingTime=TIME_OPTS[answers[n]].m;
   $("endtime").textContent="Tiempo invertido: "+TIME_OPTS[answers[n]].t;
   const e=$("endscore"); e.textContent=fmt(finalScore); e.className="big t"+colorOf(finalScore);
